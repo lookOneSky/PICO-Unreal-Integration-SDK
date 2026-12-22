@@ -19,9 +19,14 @@ bool InGameThread()
 }
 
 
+#pragma region jiangs
 bool InRenderThread()
 {
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	if (GIsThreadedRendering)
+#else
 	if (GIsThreadedRendering && !GIsRenderingThreadSuspended.Load(EMemoryOrder::Relaxed))
+#endif
 	{
 		return IsInActualRenderingThread();
 	}
@@ -30,15 +35,25 @@ bool InRenderThread()
 		return InGameThread();
 	}
 }
+#pragma endregion
 
 
+#pragma region jiangs
 bool InRHIThread()
 {
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	if (GIsThreadedRendering)
+#else
 	if (GIsThreadedRendering && !GIsRenderingThreadSuspended.Load(EMemoryOrder::Relaxed))
+#endif
 	{
 		if (IsRHIThreadRunning())
 		{
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+			if (IsInRHIThread() || IsInParallelRHIThread())
+#else
 			if (IsInRHIThread())
+#endif
 			{
 				return true;
 			}
@@ -60,6 +75,7 @@ bool InRHIThread()
 		return InGameThread();
 	}
 }
+#pragma endregion
 
 FString FormatToHexString(uint64 From)
 {

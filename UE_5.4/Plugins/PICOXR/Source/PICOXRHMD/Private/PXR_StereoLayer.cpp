@@ -67,7 +67,8 @@ uint64_t OverlayNativeImages[2][3] = {};
 
 uint32 FPICOXRStereoLayer::PxrLayerIDCounter = 0;
 
-FPICOXRStereoLayer::FPICOXRStereoLayer(FPICOXRHMD* InHMDDevice, uint32 InPXRLayerId, const IStereoLayers::FLayerDesc& InDesc)
+#pragma region jiangs
+FPICOXRStereoLayer::FPICOXRStereoLayer(FPICOXRHMD* InHMDDevice, uint32 InPXRLayerId, const FPICOXRLayerDesc& InDesc)
 	: bSplashLayer(false)
 	, bSplashBlackProjectionLayer(false)
 	, bMRCLayer(false)
@@ -92,6 +93,7 @@ FPICOXRStereoLayer::FPICOXRStereoLayer(FPICOXRHMD* InHMDDevice, uint32 InPXRLaye
 
     SetPXRLayerDesc(InDesc);
 }
+#pragma endregion
 
 FPICOXRStereoLayer::FPICOXRStereoLayer(const FPICOXRStereoLayer& InPXRLayer)
     : bSplashLayer(InPXRLayer.bSplashLayer)
@@ -130,7 +132,8 @@ TSharedPtr<FPICOXRStereoLayer, ESPMode::ThreadSafe> FPICOXRStereoLayer::CloneMys
 	return MakeShareable(new FPICOXRStereoLayer(*this));
 }
 
-void FPICOXRStereoLayer::SetPXRLayerDesc(const IStereoLayers::FLayerDesc& InDesc)
+#pragma region jiangs
+void FPICOXRStereoLayer::SetPXRLayerDesc(const FPICOXRLayerDesc& InDesc)
 {
 	bool bRatioChanged = (LayerDesc.Flags & IStereoLayers::LAYER_FLAG_QUAD_PRESERVE_TEX_RATIO) != (InDesc.Flags & IStereoLayers::LAYER_FLAG_QUAD_PRESERVE_TEX_RATIO);
 	
@@ -142,6 +145,7 @@ void FPICOXRStereoLayer::SetPXRLayerDesc(const IStereoLayers::FLayerDesc& InDesc
 
 	ManageUnderlayComponent(bRatioChanged);
 }
+#pragma endregion
 
 void FPICOXRStereoLayer::ManageUnderlayComponent(bool bRatioChanged)
 {
@@ -355,6 +359,11 @@ void FPICOXRStereoLayer::CreateUnderlayMesh(TArray<FVector>& Vertices, TArray<in
 void FPICOXRStereoLayer::PXRLayersCopy_RenderThread(FPICOXRRenderBridge* RenderBridge, FRHICommandListImmediate& RHICmdList)
 {
 	check(IsInRenderingThread());
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	LayerDesc.UpdateTextureResources();
+#endif
+#pragma endregion
 
 	PXR_LOGV(PxrUnreal, "ID=%d, bTextureNeedUpdate=%d, IsVisible:%d, SwapChain.IsValid=%d, LayerDesc.Texture.IsValid=%d", ID, bTextureNeedUpdate, IsVisible(), SwapChain.IsValid(), LayerDesc.Texture.IsValid());
 
@@ -397,6 +406,11 @@ void FPICOXRStereoLayer::PXRLayersCopy_RenderThread(FPICOXRRenderBridge* RenderB
 bool FPICOXRStereoLayer::InitPXRLayer_RenderThread(const FGameSettings* Settings, FPICOXRRenderBridge* CustomPresent, FDelayDeleteLayerManager* DelayDeletion, FRHICommandListImmediate& RHICmdList, const FPICOXRStereoLayer* InLayer)
 {
 	check(IsInRenderingThread());
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	LayerDesc.UpdateTextureResources();
+#endif
+#pragma endregion
 
 	int32 MSAAValue = 1;
 	bool bNeedFFRSwapChain = false;
@@ -472,7 +486,9 @@ bool FPICOXRStereoLayer::InitPXRLayer_RenderThread(const FGameSettings* Settings
 			}
 			else if (TextureCube)
 			{
-				PxrLayerCreateParam.width = PxrLayerCreateParam.height = TextureCube->GetSize();
+#pragma region jiangs
+				PxrLayerCreateParam.width = PxrLayerCreateParam.height = TextureCube->GetSizeX();
+#pragma endregion
 				PxrLayerCreateParam.sampleCount = 1;
 				PxrLayerCreateParam.mipmapCount = 1;
 			}

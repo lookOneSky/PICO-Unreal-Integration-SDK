@@ -25,7 +25,14 @@ public:
     FPICOXRRenderBridge(FPICOXRHMD* HMD);
     /** FRHICustomPresent */
     virtual bool NeedsNativePresent() override;
-    virtual bool Present(int32& InOutSyncInterval)override;
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+    virtual bool Present(FRHIViewport* Viewport, IRHICommandContext& RHICmdContext, int32& InOutSyncInterval) override;
+    virtual bool PresentOnSubmissionThread(int32& InOutSyncInterval) override;
+#else
+    virtual bool Present(int32& InOutSyncInterval) override;
+#endif
+#pragma endregion
 	FXRSwapChainPtr CreateSwapChain_RenderThread(uint32 ID, uint32 LayerID, ERHIResourceType ResourceType, TArray<uint64>& NativeTextures, uint8 Format, uint32 SizeX, uint32 SizeY, uint32 ArraySize, uint32 NumMips, uint32 NumSamples, ETextureCreateFlags Flags, ETextureCreateFlags TargetableTextureFlags, uint32 MSAAValue);
 	virtual FTextureRHIRef CreateTexture_RenderThread(ERHIResourceType ResourceType, uint64 InTexture, uint8 Format, uint32 SizeX, uint32 SizeY, uint32 NumMips, uint32 NumSamples, ETextureCreateFlags TargetableTextureFlags, uint32 MSAAValue) = 0;
 	virtual void GetGraphics() {}

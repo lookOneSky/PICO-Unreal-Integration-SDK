@@ -23,8 +23,24 @@
 #include "Misc/CoreDelegates.h"
 #include "GameFramework/GameUserSettings.h"
 #include "PICO_MRCSceneCapture2D.h"
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+#include "Engine/TextureRenderTarget2D.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Slate/SlateViewportProvider.h"
+#include "Widgets/SWindow.h"
+#endif
+#pragma endregion
 
 #define PICO_PAUSED_IDLE_FPS 10
+
+#pragma region jiangs
+static TAutoConsoleVariable<float> CVarPICORenderResolutionScale(
+	TEXT("r.Mobile.PICO.RenderResolutionScale"),
+	1.0f,
+	TEXT("Multiplier applied to the fixed Pico eye buffer resolution."),
+	ECVF_Default);
+#pragma endregion
 
 static TAutoConsoleVariable<int32> CVarPICOEnableSubsampledLayout(
 	TEXT("r.Mobile.PICO.EnableSubsampled"),
@@ -606,14 +622,26 @@ FIntPoint FPICOXRHMD::GetMaxRenderTargetSize() const
 	return MaxRenderTargetSize;
 }
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+void FPICOXRHMD::OnBeginRendering_GameThread(FSceneViewFamily& ViewFamily)
+#else
 void FPICOXRHMD::OnBeginRendering_GameThread()
+#endif
 {
 }
+#pragma endregion
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+void FPICOXRHMD::OnBeginRendering_RenderThread(FRDGBuilder& GraphBuilder, FSceneViewFamily& ViewFamily)
+#else
 void FPICOXRHMD::OnBeginRendering_RenderThread(FRHICommandListImmediate& RHICmdList, FSceneViewFamily& ViewFamily)
+#endif
 {
 	CheckInRenderThread();
 }
+#pragma endregion
 
 bool FPICOXRHMD::OnStartGameFrame(FWorldContext& WorldContext)
 {
@@ -830,6 +858,11 @@ void FPICOXRHMD::SetFinalViewRect(FRHICommandListImmediate& RHICmdList, const in
 
 int32 FPICOXRHMD::AcquireColorTexture()
 {
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	// The viewport renders to one aliased texture; PICO selects its native image on the RHI thread.
+	return 0;
+#else
 	if (FPICOXRHMDModule::GetPluginWrapper().IsRunning())
 	{
 		const FXRSwapChainPtr& ColorSwapchain = RenderBridge->SwapChain;
@@ -841,6 +874,8 @@ int32 FPICOXRHMD::AcquireColorTexture()
 		}
 	}
 	return 0;
+#endif
+#pragma endregion
 }
 
 FMatrix FPICOXRHMD::GetStereoProjectionMatrix(int32 StereoPassType) const
@@ -916,10 +951,26 @@ FPICOXRHMD::FPICOXRHMD(const FAutoRegister&AutoRegister)
 	NextLayerId = 0;
 	GameSettings = CreateNewSettings();
 	GameSettings_RenderThread =CreateNewSettings();
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	if (FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().GetRenderer()->OnBackBufferReadyToPresent().AddRaw(this, &FPICOXRHMD::OnBackBufferReadyToPresent);
+	}
+#endif
+#pragma endregion
 }
 
 FPICOXRHMD::~FPICOXRHMD()
 {
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	if (FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().GetRenderer()->OnBackBufferReadyToPresent().RemoveAll(this);
+	}
+#endif
+#pragma endregion
 	Shutdown();
 
 	if (bShutdownRequestQueued)
@@ -1129,6 +1180,8 @@ bool FPICOXRHMD::Startup()
 	{
 		return false;
 	}
+#pragma region jiangs
+#if PICO_HMD_SUPPORTED_PLATFORMS_OPENGL || PICO_HMD_SUPPORTED_PLATFORMS_VULKAN
 #if PICO_HMD_SUPPORTED_PLATFORMS_OPENGL
 	if (RHIString == TEXT("OpenGL"))
 	{
@@ -1148,9 +1201,10 @@ bool FPICOXRHMD::Startup()
 	{
 #if PLATFORM_WINDOWS && WITH_EDITOR
 		return true;
-#endif
+#else
 		PXR_LOGF(PxrUnreal, "%s is not currently supported by the PICOXR runtime", PLATFORM_CHAR(*RHIString));
 		return false;
+#endif
 	}
 
 	FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddRaw(this, &FPICOXRHMD::ApplicationPauseDelegate);
@@ -1192,6 +1246,15 @@ bool FPICOXRHMD::Startup()
 #endif
 
 	return true;
+#else
+#if PLATFORM_WINDOWS && WITH_EDITOR
+	return true;
+#else
+	PXR_LOGF(PxrUnreal, "%s is not currently supported by the PICOXR runtime", PLATFORM_CHAR(*RHIString));
+	return false;
+#endif
+#endif
+#pragma endregion
 }
 
 void FPICOXRHMD::Shutdown()
@@ -1357,6 +1420,14 @@ void FPICOXRHMD::UpdateRenderTargetAndViewport()
 	}
 	else
 	{
+#pragma region jiangs
+		// Use the native eye-buffer path so the swapchain and viewports scale together.
+		const float ResolutionScale = CVarPICORenderResolutionScale.GetValueOnGameThread();
+		if (!GameSettings->IsAdaptiveResolutionEnabled() && FMath::IsFinite(ResolutionScale) && ResolutionScale > 0.0f)
+		{
+			PixelDensityRaw *= ResolutionScale;
+		}
+#pragma endregion
 		GameSettings->SetPixelDensity(PixelDensityRaw);
 	}
 
@@ -2352,6 +2423,8 @@ bool FPICOXRHMD::ConvertPose_Internal(const FPose& InPose, PxrPosef& OutPose, co
 	return ConvertPose_Private(InPose, OutPose, Settings->BaseOrientation, Settings->BaseOffset, WorldToMetersScale);
 }
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION != 5 || ENGINE_MINOR_VERSION < 8
 void FPICOXRHMD::UpdateSplashScreen()
  {
  	if (!GetSplash() || !IsInGameThread())
@@ -2368,6 +2441,9 @@ void FPICOXRHMD::UpdateSplashScreen()
  	}
 
  }
+
+#endif
+#pragma endregion
 
 void FPICOXRHMD::EnableContentProtect(bool bEnable)
 {
@@ -2405,10 +2481,22 @@ float FPICOXRHMD::UPxr_GetIPD() const
  	return IpdValue;
 }
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+void FPICOXRHMD::RenderTexture_RenderThread(FRDGBuilder& GraphBuilder, FRDGTextureRef BackBuffer, FRDGTextureRef SrcTexture, FVector2f WindowSize) const
+{
+	if (SpectatorScreenController)
+	{
+		SpectatorScreenController->RenderSpectatorScreen_RenderThread(GraphBuilder, BackBuffer, SrcTexture, nullptr, WindowSize);
+	}
+}
+#else
 void FPICOXRHMD::RenderTexture_RenderThread(FRHICommandListImmediate& RHICmdList, FRHITexture* BackBuffer, FRHITexture* SrcTexture, FVector2D WindowSize) const
 {
 	FHeadMountedDisplayBase::RenderTexture_RenderThread(RHICmdList, BackBuffer, SrcTexture, WindowSize);
 }
+#endif
+#pragma endregion
 
 void FPICOXRHMD::SetupViewFamily(FSceneViewFamily& InViewFamily)
 {
@@ -2441,7 +2529,13 @@ void FPICOXRHMD::BeginRenderViewFamily(FSceneViewFamily& InViewFamily)
 
 		if (SpectatorScreenController != nullptr)
 		{
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+			SpectatorScreenController->BeginRenderViewFamily(InViewFamily);
+#else
 			SpectatorScreenController->BeginRenderViewFamily();
+#endif
+#pragma endregion
 		}
 	}
 
@@ -2482,10 +2576,16 @@ void FPICOXRHMD::PostRenderViewFamily_RenderThread(FRDGBuilder& GraphBuilder, FS
 	OnRenderFrameEnd_RenderThread(GraphBuilder);
 }
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+void FPICOXRHMD::PostRenderView_RenderThread(FRDGBuilder& GraphBuilder, FSceneView& InView)
+#else
 void FPICOXRHMD::PostRenderView_RenderThread(FRHICommandListImmediate& RHICmdList, FSceneView& InView)
+#endif
 {
 }
 
+#pragma endregion
 #ifdef PICO_CUSTOM_ENGINE
 void FPICOXRHMD::PostRenderBasePassMobile_RenderThread(FRHICommandList& RHICmdList, FSceneView& InView)
 {
@@ -2582,6 +2682,25 @@ bool FPICOXRHMD::AllocateMotionVectorTexture(uint32 Index, uint8 Format, uint32 
 }
 #endif
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+bool FPICOXRHMD::AllocateRenderTargetTextures(FRHICommandListBase& RHICmdList, uint32 SizeX, uint32 SizeY, uint8 Format, uint32 NumLayers, ETextureCreateFlags Flags, ETextureCreateFlags TargetableTextureFlags, TArray<FTextureRHIRef>& OutTargetableTextures, TArray<FTextureRHIRef>& OutShaderResourceTextures, uint32 NumSamples)
+{
+	check(IsInRenderingThread());
+	if (PXREyeLayer_RenderThread.IsValid())
+	{
+		const FXRSwapChainPtr& pSwapChain = PXREyeLayer_RenderThread->GetSwapChain();
+		if (pSwapChain.IsValid())
+		{
+			OutTargetableTextures = { pSwapChain->GetTextureRef() };
+			OutShaderResourceTextures = OutTargetableTextures;
+			bNeedReAllocateViewportRenderTarget = false;
+			return !OutTargetableTextures.IsEmpty();
+		}
+	}
+	return false;
+}
+#else
 bool FPICOXRHMD::AllocateRenderTargetTexture(uint32 Index, uint32 SizeX, uint32 SizeY, uint8 Format, uint32 NumMips, ETextureCreateFlags Flags, ETextureCreateFlags TargetableTextureFlags, FTexture2DRHIRef& OutTargetableTexture, FTexture2DRHIRef& OutShaderResourceTexture, uint32 NumSamples)
 {
     PXR_LOGI(PxrUnreal, "AllocateRenderTargetTexture Index=%d, SizeX=%d, SizeY=%d, Format=%d, NumMips=%d, Flags=%d, TargetableTextureFlags=%d, NumSamples=%d",
@@ -2604,6 +2723,8 @@ bool FPICOXRHMD::AllocateRenderTargetTexture(uint32 Index, uint32 SizeX, uint32 
 
 	return false;
 }
+#endif
+#pragma endregion
 
 bool FPICOXRHMD::NeedReAllocateShadingRateTexture(const TRefCountPtr<IPooledRenderTarget>& FoveationTarget)
 {
@@ -2677,10 +2798,22 @@ bool FPICOXRHMD::NeedReAllocateViewportRenderTarget(const FViewport& Viewport)
 	return GameSettings->IsStereoEnabled() && bNeedReAllocateViewportRenderTarget;
 }
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+void FPICOXRHMD::OnBackBufferReadyToPresent(SWindow& Window, ISlateViewportProvider& ViewportProvider)
+{
+	if (RenderBridge && Window.GetViewport() && Window.GetViewport()->IsStereoscopic3D())
+	{
+		ViewportProvider.SetCustomPresent(RenderBridge);
+	}
+}
+#else
 FXRRenderBridge* FPICOXRHMD::GetActiveRenderBridge_GameThread(bool bUseSeparateRenderTarget)
 {
 	return RenderBridge;
 }
+#endif
+#pragma endregion
 
 uint32 FPICOXRHMD::CreateLayer(const FLayerDesc& InLayerDesc)
 {
@@ -2689,10 +2822,16 @@ uint32 FPICOXRHMD::CreateLayer(const FLayerDesc& InLayerDesc)
     PXRLayerMap.Add(LayerId, MakeShareable(new FPICOXRStereoLayer(this, LayerId, InLayerDesc)));
 	
 	PXR_LOGD(PxrUnreal, "Layer Create LayerId=%d", LayerId);
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	if (LayerId != 0 && !InLayerDesc.HasValidTexture())
+#else
 	if (LayerId!=0&&!InLayerDesc.Texture.IsValid())
+#endif
 	{
 		MakeAllStereolayerComponentsUpdate();
 	}
+#pragma endregion
     return LayerId;
 }
 
@@ -2743,7 +2882,12 @@ void FPICOXRHMD::MarkTextureForUpdate(uint32 LayerId)
 	MakeAllStereoLayerComponentsDirty();
 }
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+IStereoLayers::FLayerDesc FPICOXRHMD::GetDebugCanvasLayerDesc(UTextureRenderTarget2D* Texture)
+#else
 IStereoLayers::FLayerDesc FPICOXRHMD::GetDebugCanvasLayerDesc(FTextureRHIRef Texture)
+#endif
 {
  	IStereoLayers::FLayerDesc StereoLayerDesc;
  	StereoLayerDesc.Priority = INT_MAX;
@@ -2753,19 +2897,32 @@ IStereoLayers::FLayerDesc FPICOXRHMD::GetDebugCanvasLayerDesc(FTextureRHIRef Tex
 		scaleZ = 1.0f;
  	StereoLayerDesc.Transform.SetScale3D(FVector(1,1, scaleZ));
  	StereoLayerDesc.QuadSize = FVector2D(180.f, 180.f);
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	StereoLayerDesc.LayerSize = FIntPoint(Texture->SizeX, Texture->SizeY);
+#else
  	StereoLayerDesc.LayerSize = Texture->GetTexture2D()->GetSizeXY();
+#endif
  	StereoLayerDesc.PositionType = IStereoLayers::ELayerType::FaceLocked;
  	StereoLayerDesc.SetShape<FQuadLayer>();
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	StereoLayerDesc.TextureObj = Texture;
+#else
  	StereoLayerDesc.Texture = Texture;
+#endif
  	StereoLayerDesc.Flags = IStereoLayers::ELayerFlags::LAYER_FLAG_TEX_CONTINUOUS_UPDATE;
  	StereoLayerDesc.Flags |= IStereoLayers::ELayerFlags::LAYER_FLAG_QUAD_PRESERVE_TEX_RATIO;
  	return StereoLayerDesc;
 }
+#pragma endregion
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION != 5 || ENGINE_MINOR_VERSION < 8
 void FPICOXRHMD::GetAllocatedTexture(uint32 LayerId, FTextureRHIRef& Texture, FTextureRHIRef& LeftTexture)
 {
  	Texture = LeftTexture = nullptr;
 }
+#endif
+#pragma endregion
 
 void FPICOXRHMD::OnBeginPlay(FWorldContext& InWorldContext)
 {
@@ -2797,6 +2954,8 @@ void FPICOXRHMD::OnBeginPlay(FWorldContext& InWorldContext)
 void FPICOXRHMD::OnEndPlay(FWorldContext& InWorldContext)
 {
 }
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION != 5 || ENGINE_MINOR_VERSION < 8
 void FPICOXRHMD::GetMotionControllerData(UObject* WorldContext, const EControllerHand Hand, FXRMotionControllerData& MotionControllerData)
 {
 	MotionControllerData.DeviceName = GetSystemName();
@@ -2841,6 +3000,9 @@ void FPICOXRHMD::GetMotionControllerData(UObject* WorldContext, const EControlle
 		}
 	}
 }
+
+#endif
+#pragma endregion
 
 int32 FPICOXRHMD::GetXRSystemFlags() const
 {
@@ -2977,7 +3139,9 @@ void FPICOXRHMD::SetColorScaleAndOffset(FLinearColor ColorScale, FLinearColor Co
 
 uint32 FPICOXRHMD::CreateMRCStereoLayer(FTextureRHIRef BackgroundRTTexture, FTextureRHIRef ForegroundRTTexture)
 {
-	IStereoLayers::FLayerDesc StereoLayerDesc;
+#pragma region jiangs
+	FPICOXRLayerDesc StereoLayerDesc;
+#pragma endregion
 	StereoLayerDesc.PositionType = IStereoLayers::ELayerType::FaceLocked;
 	StereoLayerDesc.Texture = ForegroundRTTexture;
 	StereoLayerDesc.LeftTexture = BackgroundRTTexture;
@@ -3299,7 +3463,13 @@ void FPICOXRHMD::OnRHIFrameBegin_RenderThread()
 
  void FPICOXRHMD::OnRHIFrameEnd_RHIThread()
  {
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	 check(IsInRHIThread() || IsInParallelRHIThread() || IsInRenderingThread());
+#else
 	 check(IsInRHIThread() || IsInRenderingThread());
+#endif
+#pragma endregion
 	 if (GameFrame_RHIThread.IsValid())
 	 {
 #if PLATFORM_ANDROID

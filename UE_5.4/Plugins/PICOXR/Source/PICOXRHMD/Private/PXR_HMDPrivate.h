@@ -12,6 +12,14 @@
 #include "Runtime/Launch/Resources/Version.h"
 #include <functional>
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+using FTexture2DRHIRef = FTextureRHIRef;
+using FRHITexture2D = FRHITexture;
+using FRHITextureCube = FRHITexture;
+#endif
+#pragma endregion
+
 #if PICO_HMD_SUPPORTED_PLATFORMS
 #define PICO_HMD_SUPPORTED_PLATFORMS_D3D11 PLATFORM_WINDOWS
 #define PICO_HMD_SUPPORTED_PLATFORMS_D3D12 PLATFORM_WINDOWS

@@ -5,7 +5,9 @@
 #include "PXR_Splash.h"
 #include "PXR_HMD.h"
 #include "Misc/ScopeLock.h"
-#include "Kismet/StereoLayerFunctionLibrary.h"
+#pragma region jiangs
+// Removed the unused StereoLayerFunctionLibrary include.
+#pragma endregion
 #include "XRThreadUtils.h"
 #include "PXR_Log.h"
 #include "TextureResource.h"
@@ -28,7 +30,9 @@ FPXRSplash::FPXRSplash(FPICOXRHMD* InPICOXRHMD)
 	PXRLayers_RHIThread.Reset();
 
 	{
-		IStereoLayers::FLayerDesc LayerDesc;
+#pragma region jiangs
+		FPICOXRLayerDesc LayerDesc;
+#pragma endregion
 		LayerDesc.QuadSize = FVector2D(0.01f, 0.01f);
 		LayerDesc.Priority = 0;
 		LayerDesc.PositionType = IStereoLayers::TrackerLocked;
@@ -95,7 +99,17 @@ void FPXRSplash::AddSplash(const FSplashDesc& InSplashDesc)
 	PXRSplashDesc.bIsLiveUpdate = InSplashDesc.bIsDynamic || InSplashDesc.bIsExternal;
 	PXRSplashDesc.SplashTextureOffset = InSplashDesc.UVRect.Min;
 	PXRSplashDesc.SplashTextureScale = InSplashDesc.UVRect.Max;
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	if (InSplashDesc.TextureObj.IsValid())
+	{
+		PXRSplashDesc.LoadingTextureFromPath = InSplashDesc.TextureObj.Get();
+		PXRSplashDesc.SplashTexturePath = FSoftObjectPath(InSplashDesc.TextureObj.Get());
+	}
+#else
 	PXRSplashDesc.LoadedTextureRef = InSplashDesc.Texture;
+#endif
+#pragma endregion
 	AddPXRSplashLayers(PXRSplashDesc);
 }
 
@@ -268,7 +282,16 @@ void FPXRSplash::ToShow()
 		}
 		if (SplashLayer.Desc.LoadingTextureFromPath && SplashLayer.Desc.LoadingTextureFromPath->IsValidLowLevel())
 		{
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+			if (!SplashLayer.mCallerTexture.IsValid())
+			{
+				SplashLayer.Desc.LoadingTextureFromPath->UpdateResource();
+			}
+#else
 			SplashLayer.Desc.LoadingTextureFromPath->UpdateResource();
+#endif
+#pragma endregion
 		}
 	}
 	FlushRenderingCommands();
@@ -390,13 +413,25 @@ void FPXRSplash::ReleaseTexture(FPXRSplashLayer& InSplashLayer)
 	InSplashLayer.Desc.LoadingTextureFromPath = nullptr;
 	InSplashLayer.Desc.LoadedTextureRef = nullptr;
 	InSplashLayer.Layer.Reset();
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	InSplashLayer.mLoadedTexture.Reset();
+#endif
+#pragma endregion
 }
 
 void FPXRSplash::LoadTexture(FPXRSplashLayer& InSplashLayer)
 {
 	check(IsInGameThread());
 	ReleaseTexture(InSplashLayer);
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	InSplashLayer.Desc.LoadingTextureFromPath = InSplashLayer.mCallerTexture.IsValid() ? InSplashLayer.mCallerTexture.Get() : Cast<UTexture>(InSplashLayer.Desc.SplashTexturePath.TryLoad());
+	InSplashLayer.mLoadedTexture.Reset(InSplashLayer.Desc.LoadingTextureFromPath);
+#else
 	InSplashLayer.Desc.LoadingTextureFromPath = Cast<UTexture>(InSplashLayer.Desc.SplashTexturePath.TryLoad());
+#endif
+#pragma endregion
 	InSplashLayer.Desc.LoadedTextureRef = nullptr;
 	InSplashLayer.Layer.Reset();
 }
@@ -537,9 +572,16 @@ void FPXRSplash::RenderSplashFrame_RenderThread(FRHICommandListImmediate& RHICmd
 		});
 }
 
-IStereoLayers::FLayerDesc FPXRSplash::CreateStereoLayerDescFromPXRSplashDesc(FPXRSplashDesc PXRSplashDesc)
+#pragma region jiangs
+FPICOXRLayerDesc FPXRSplash::CreateStereoLayerDescFromPXRSplashDesc(FPXRSplashDesc PXRSplashDesc)
 {
-	IStereoLayers::FLayerDesc LayerDesc;
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	IStereoLayers::FLayerDesc sBaseDesc;
+	sBaseDesc.TextureObj = PXRSplashDesc.LoadingTextureFromPath;
+	FPICOXRLayerDesc LayerDesc(sBaseDesc);
+#else
+	FPICOXRLayerDesc LayerDesc;
+#endif
 	if (PXRSplashDesc.LoadedTextureRef->GetTextureCube() != nullptr)
 	{
 		LayerDesc.SetShape<FCubemapLayer>();
@@ -560,3 +602,4 @@ IStereoLayers::FLayerDesc FPXRSplash::CreateStereoLayerDescFromPXRSplashDesc(FPX
 		(PXRSplashDesc.bIsLiveUpdate ? IStereoLayers::LAYER_FLAG_TEX_CONTINUOUS_UPDATE : 0);
 	return LayerDesc;
 }
+#pragma endregion

@@ -6,6 +6,10 @@
 #include "PXR_HMDPrivateRHI.h"
 #include "PXR_HMD.h"
 #include "PXR_Log.h"
+#pragma region jiangs
+#include "RHICommandList.h"
+#include "RenderingThread.h"
+#pragma endregion
 
 class FPICOXRRenderBridge_Vulkan : public FPICOXRRenderBridge
 {
@@ -13,9 +17,12 @@ public:
 	FPICOXRRenderBridge_Vulkan(FPICOXRHMD* HMD) :FPICOXRRenderBridge(HMD)
 	{
 		RHIString = HMD->GetRHIString();
-		PXR_LOGI(PxrUnreal, "FPICOXRRenderBridge_Vulkan GRHISupportsRHIThread = %d, GIsThreadedRendering = %d, GUseRHIThread_InternalUseOnly = %d", GRHISupportsRHIThread, GIsThreadedRendering, GUseRHIThread_InternalUseOnly);
+#pragma region jiangs
+		PXR_LOGI(PxrUnreal, "FPICOXRRenderBridge_Vulkan GRHISupportsRHIThread = %d, GIsThreadedRendering = %d, IsRunningRHIInSeparateThread = %d", GRHISupportsRHIThread, GIsThreadedRendering, IsRunningRHIInSeparateThread());
+#pragma endregion
 #if PLATFORM_ANDROID
-		if (GRHISupportsRHIThread && GIsThreadedRendering && GUseRHIThread_InternalUseOnly)
+#pragma region jiangs
+		if (GRHISupportsRHIThread && GIsThreadedRendering && IsRunningRHIInSeparateThread())
 		{
 			int version = 0;
 			if (JNIEnv* Env = FAndroidApplication::GetJavaEnv())
@@ -26,9 +33,15 @@ public:
 			PXR_LOGI(PxrUnreal, "RuntimeVersion:%d", version);
 			if (version >= 21)
 			{
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+				GPendingRHIThreadMode = ERHIThreadMode::None;
+				LatchRenderThreadConfiguration();
+#else
 				SetRHIThreadEnabled(false, false);
+#endif
 			}
 		}
+#pragma endregion
 
 		if (IsRunningRHIInSeparateThread()) {
 			if (IsRunningRHIInDedicatedThread()) {
@@ -51,6 +64,26 @@ public:
 #if PLATFORM_ANDROID
 		const VkImageSubresourceRange SubresourceRangeAll = { VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS };
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+		VkImageLayout eLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		if (EnumHasAnyFlags(TargetableTextureFlags, TexCreate_RenderTargetable))
+		{
+			eLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		}
+		else if (EnumHasAnyFlags(TargetableTextureFlags, TexCreate_Foveation))
+		{
+			eLayout = VK_IMAGE_LAYOUT_FRAGMENT_DENSITY_MAP_OPTIMAL_EXT;
+		}
+		if (eLayout != VK_IMAGE_LAYOUT_UNDEFINED)
+		{
+			FRHICommandListExecutor::GetImmediateCommandList().EnqueueLambda(
+				[InTexture, eLayout, SubresourceRangeAll](FRHICommandListBase& InRHICmdList)
+				{
+					GVulkanRHI->VulkanSetImageLayout(GetIVulkanDynamicRHI()->RHIGetVkCommandBuffer(InRHICmdList), (VkImage)InTexture, VK_IMAGE_LAYOUT_UNDEFINED, eLayout, SubresourceRangeAll);
+				});
+		}
+#else
 		if (EnumHasAnyFlags(TargetableTextureFlags,TexCreate_RenderTargetable))
 		{
 			GVulkanRHI->RHISetImageLayout((VkImage)InTexture, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, SubresourceRangeAll);
@@ -59,6 +92,8 @@ public:
 		{
 			GVulkanRHI->RHISetImageLayout((VkImage)InTexture, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_FRAGMENT_DENSITY_MAP_OPTIMAL_EXT, SubresourceRangeAll);
 		}
+#endif
+#pragma endregion
 
 		switch (RHIResourceType)
 		{
@@ -88,7 +123,13 @@ public:
 		PxrVulkanBinding vulkanBinding = {};
 		vulkanBinding.instance = GVulkanRHI->GetInstance();
 		vulkanBinding.physicalDevice = Device->GetPhysicalHandle();
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+		vulkanBinding.device = GetIVulkanDynamicRHI()->RHIGetVkDevice();
+#else
 		vulkanBinding.device = Device->GetInstanceHandle();
+#endif
+#pragma endregion
 		vulkanBinding.queueFamilyIndex = Queue->GetFamilyIndex();
 		vulkanBinding.queueIndex = 0;
 

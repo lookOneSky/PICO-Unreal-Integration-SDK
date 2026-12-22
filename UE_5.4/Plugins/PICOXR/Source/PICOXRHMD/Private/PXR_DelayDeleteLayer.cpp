@@ -44,7 +44,13 @@ void FDelayDeleteLayerManager::HandleLayerDeferredDeletionQueue_RenderThread(boo
 			if (bDeleteImmediately || GPICOHMDLayerDeletionFrameNumber > Entry->FrameEnqueued + NUM_FRAMES_TO_WAIT_FOR_LAYER_DELETE)
 			{
 				PXR_LOGI(PxrUnreal, "Destroying UELayerID:%d", Entry->ID);
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+				DeferredDeletionArray.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+#else
 				DeferredDeletionArray.RemoveAtSwap(Index, 1, false);
+#endif
+#pragma endregion
 			}
 		}
 		else if (Entry->EntryType == DelayDeleteLayerEntry::DelayDeleteLayerEntryType::PxrLayer)
@@ -58,7 +64,13 @@ void FDelayDeleteLayerManager::HandleLayerDeferredDeletionQueue_RenderThread(boo
 					FPICOXRHMDModule::GetPluginWrapper().DestroyLayer(PxrLayerId);
 #endif
 				});
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+				DeferredDeletionArray.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+#else
 				DeferredDeletionArray.RemoveAtSwap(Index, 1, false);
+#endif
+#pragma endregion
 			}
 		}
 

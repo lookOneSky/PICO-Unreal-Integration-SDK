@@ -11,6 +11,14 @@ public class PICOXRHMD : ModuleRules
     {
         var EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
 
+        #region jiangs
+        if (Target.Version.MajorVersion == 5 && Target.Version.MinorVersion >= 8)
+        {
+            PrivateIncludePaths.Add(Path.Combine(EngineDir, "Source/Runtime/Renderer/Internal"));
+            PrivateDependencyModuleNames.Add("RHICore");
+        }
+        #endregion
+
         PrivateIncludePaths.AddRange(
                 new[] {
                     Path.Combine(EngineDir, "Source/Runtime/Renderer/Private"),

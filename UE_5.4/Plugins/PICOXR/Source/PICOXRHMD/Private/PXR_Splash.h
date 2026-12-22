@@ -16,8 +16,17 @@ struct FPXRSplashLayer
 	FPICOLayerPtr Layer;
 
 public:
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+	FPXRSplashLayer(const FPXRSplashDesc& InSplashDesc) : Desc(InSplashDesc), mCallerTexture(InSplashDesc.LoadingTextureFromPath) {}
+	FPXRSplashLayer(const FPXRSplashLayer& InSplashLayer) = default;
+	TStrongObjectPtr<UTexture> mCallerTexture; // Retain a registered dynamic texture until ClearSplashes.
+	TStrongObjectPtr<UTexture> mLoadedTexture; // Retain a texture loaded from the configured path.
+#else
 	FPXRSplashLayer(const FPXRSplashDesc& InSplashDesc) : Desc(InSplashDesc) {}
 	FPXRSplashLayer(const FPXRSplashLayer& InSplashLayer) : Desc(InSplashLayer.Desc), Layer(InSplashLayer.Layer) {}
+#endif
+#pragma endregion
 };
 
 class FPXRSplash : public IXRLoadingScreen, public TSharedFromThis<FPXRSplash>
@@ -28,10 +37,16 @@ protected:
 	public:
 		FSplashTicker_RenderThread(FPXRSplash* InSplash) : FTickableObjectRenderThread(false, true), PXRSplash(InSplash) {}
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+		virtual void Tick(FRHICommandListImmediate& RHICmdList, float DeltaTime) override
+#else
 		virtual void Tick(float DeltaTime) override
+#endif
 		{
 			PXRSplash->SplashTick_RenderThread(DeltaTime);
 		}
+#pragma endregion
 		virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(FPXRSplash, STATGROUP_Tickables); }
 		virtual bool IsTickable() const override { return true; }
 
@@ -72,7 +87,9 @@ protected:
 	void ReleaseTexture(FPXRSplashLayer& InSplashLayer);
 	void LoadTexture(FPXRSplashLayer& InSplashLayer);
 	void RenderSplashFrame_RenderThread(FRHICommandListImmediate& RHICmdList);
-	IStereoLayers::FLayerDesc CreateStereoLayerDescFromPXRSplashDesc(FPXRSplashDesc PXRSplashDesc);
+#pragma region jiangs
+	FPICOXRLayerDesc CreateStereoLayerDescFromPXRSplashDesc(FPXRSplashDesc PXRSplashDesc);
+#pragma endregion
 
 	TSharedPtr<FSplashTicker_RenderThread> SplashTicker;
 	FCriticalSection RenderThreadLock;

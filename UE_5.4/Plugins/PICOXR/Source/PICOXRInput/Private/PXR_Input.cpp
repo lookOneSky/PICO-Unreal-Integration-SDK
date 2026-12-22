@@ -1300,7 +1300,9 @@ void FPICOXRInput::UpdateConnectState()
 
 void FPICOXRInput::GetControllerSensorData(const FGameSettings* InSettings, EControllerHand DeviceHand, float WorldToMetersScale, double inPredictedTime, FVector SourcePosition, FQuat SourceOrientation, FRotator& OutOrientation, FVector& OutPosition) const
 {
-	FQuat Orientation;
+#pragma region jiangs
+	// Removed the unused local Orientation variable.
+#pragma endregion
 	float HeadSensorData[7] = {(float)SourceOrientation.X, (float)SourceOrientation.Y, (float)SourceOrientation.Z, (float)SourceOrientation.W, (float)SourcePosition.X, (float)SourcePosition.Y, (float)SourcePosition.Z};
 
 	PxrControllerTracking tracking;

@@ -10,7 +10,48 @@
 #include "GameFramework/PlayerController.h"
 #include "PXR_PluginWrapper.h"
 #include "Components/StereoLayerComponent.h"
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+#include "TextureResource.h"
+#include "UObject/StrongObjectPtr.h"
+#endif
+#pragma endregion
 #include "PXR_StereoLayer.generated.h"
+
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+struct FPICOXRLayerDesc : IStereoLayers::FLayerDesc
+{
+	FPICOXRLayerDesc() = default;
+	FPICOXRLayerDesc(const IStereoLayers::FLayerDesc& InDesc) : IStereoLayers::FLayerDesc(InDesc), mTextureObject(InDesc.TextureObj.Get()), mLeftTextureObject(InDesc.LeftTextureObj.Get())
+	{
+		UpdateTextureResources();
+	}
+
+	// Keep UObject-backed layer textures alive and resolve their current RHI resources.
+	void UpdateTextureResources()
+	{
+		if (mTextureObject.IsValid())
+		{
+			FTextureResource* pResource = mTextureObject->GetResource();
+			Texture = pResource ? pResource->TextureRHI : FTextureRHIRef();
+		}
+		if (mLeftTextureObject.IsValid())
+		{
+			FTextureResource* pResource = mLeftTextureObject->GetResource();
+			LeftTexture = pResource ? pResource->TextureRHI : FTextureRHIRef();
+		}
+	}
+
+	FTextureRHIRef Texture; // Also accepts native splash and MRC render targets.
+	FTextureRHIRef LeftTexture; // Optional left-eye render target.
+	TStrongObjectPtr<UTexture> mTextureObject; // Pin the source UObject while the layer exists.
+	TStrongObjectPtr<UTexture> mLeftTextureObject; // Pin the left-eye source UObject.
+};
+#else
+using FPICOXRLayerDesc = IStereoLayers::FLayerDesc;
+#endif
+#pragma endregion
 
 class FDelayDeleteLayerManager;
 class FPXRGameFrame;
@@ -33,13 +74,17 @@ typedef TSharedPtr<FPxrLayer, ESPMode::ThreadSafe> FPxrLayerPtr;
 class FPICOXRStereoLayer : public TSharedFromThis<FPICOXRStereoLayer, ESPMode::ThreadSafe>
 {
 public:
-	FPICOXRStereoLayer(FPICOXRHMD* InHMDDevice,uint32 InPXRLayerId, const IStereoLayers::FLayerDesc& InLayerDesc);
+#pragma region jiangs
+	FPICOXRStereoLayer(FPICOXRHMD* InHMDDevice,uint32 InPXRLayerId, const FPICOXRLayerDesc& InLayerDesc);
+#pragma endregion
 	FPICOXRStereoLayer(const FPICOXRStereoLayer& InPXRLayer);
 	~FPICOXRStereoLayer();
 
 	TSharedPtr<FPICOXRStereoLayer, ESPMode::ThreadSafe> CloneMyself() const;
-	void SetPXRLayerDesc(const IStereoLayers::FLayerDesc& InDesc);
-	const IStereoLayers::FLayerDesc& GetPXRLayerDesc() const { return LayerDesc; }
+#pragma region jiangs
+	void SetPXRLayerDesc(const FPICOXRLayerDesc& InDesc);
+	const FPICOXRLayerDesc& GetPXRLayerDesc() const { return LayerDesc; }
+#pragma endregion
 	const uint32& GetID()const{return ID;}
 
 	bool IsLayerSupportDepth() { return (LayerDesc.Flags & IStereoLayers::LAYER_FLAG_SUPPORT_DEPTH) != 0; }
@@ -82,7 +127,9 @@ protected:
 	uint32 ID;	
 	uint32 PxrLayerID;
 	static uint32 PxrLayerIDCounter;
-	IStereoLayers::FLayerDesc LayerDesc;
+#pragma region jiangs
+	FPICOXRLayerDesc LayerDesc;
+#pragma endregion
 	FXRSwapChainPtr SwapChain;
 	FXRSwapChainPtr LeftSwapChain;
 	FXRSwapChainPtr FoveationSwapChain;

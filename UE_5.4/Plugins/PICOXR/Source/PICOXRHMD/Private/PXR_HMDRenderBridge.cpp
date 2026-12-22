@@ -29,7 +29,17 @@ bool FPICOXRRenderBridge::NeedsNativePresent()
 	return false;
 }
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8
+bool FPICOXRRenderBridge::Present(FRHIViewport* Viewport, IRHICommandContext& RHICmdContext, int32& InOutSyncInterval)
+{
+	return PresentOnSubmissionThread(InOutSyncInterval);
+}
+
+bool FPICOXRRenderBridge::PresentOnSubmissionThread(int32& InOutSyncInterval)
+#else
 bool FPICOXRRenderBridge::Present(int32& InOutSyncInterval)
+#endif
 {
 	PICOXRHMD->OnRHIFrameEnd_RHIThread();
 #if UE_BUILD_DEBUG || UE_BUILD_DEVELOPMENT
@@ -57,6 +67,7 @@ bool FPICOXRRenderBridge::Present(int32& InOutSyncInterval)
 	InOutSyncInterval = 0; // VSync off
 	return false;
 }
+#pragma endregion
 
 FXRSwapChainPtr FPICOXRRenderBridge::CreateSwapChain_RenderThread(uint32 ID, uint32 LayerID, ERHIResourceType RHIResourceType, TArray<uint64>& NativeTextures, uint8 Format, uint32 SizeX, uint32 SizeY, uint32 ArraySize, uint32 NumMips, uint32 NumSamples, ETextureCreateFlags Flags, ETextureCreateFlags TargetableTextureFlags, uint32 MSAAValue)
 {
@@ -105,8 +116,10 @@ void FPICOXRRenderBridge::TransferImage_RenderThread(FRHICommandListImmediate& R
 	}
 	else if (DstTextureCube && SrcTextureCube)
 	{
-		DstSize = FIntPoint(DstTextureCube->GetSize(), DstTextureCube->GetSize());
-		SrcSize = FIntPoint(SrcTextureCube->GetSize(), SrcTextureCube->GetSize());
+#pragma region jiangs
+		DstSize = DstTextureCube->GetSizeXY();
+		SrcSize = SrcTextureCube->GetSizeXY();
+#pragma endregion
 	}
 	else
 	{
