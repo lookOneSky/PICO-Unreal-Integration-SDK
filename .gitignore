@@ -1,0 +1,7 @@
+# Generated Unreal Editor binaries and module manifests
+/UE_5.4/Plugins/PICOXR/Binaries/Win64/UnrealEditor-*.dll
+/UE_5.4/Plugins/PICOXR/Binaries/Win64/UnrealEditor-*.pdb
+/UE_5.4/Plugins/PICOXR/Binaries/Win64/UnrealEditor*.modules
+
+# Unreal Build Tool intermediate files
+/UE_5.4/Plugins/PICOXR/Intermediate/

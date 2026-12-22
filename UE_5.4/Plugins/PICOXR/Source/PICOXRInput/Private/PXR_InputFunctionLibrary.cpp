@@ -242,9 +242,20 @@ void UPICOXRInputFunctionLibrary::PXR_GetControllerDeviceType(EPICOXRControllerD
 {
 	int32 ControllerType = 0;
 #if PLATFORM_ANDROID
-	PxrControllerCapability Cap;
-    FPICOXRHMDModule::GetPluginWrapper().GetControllerCapabilities(PXR_CONTROLLER_LEFT, &Cap);
-	ControllerType = Cap.type;
+#pragma region jiangs
+	// 左手尚未就绪时尝试右手，查询失败时不读取未初始化的型号。
+	PxrControllerCapability Cap = {};
+	int32 nResult = FPICOXRHMDModule::GetPluginWrapper().GetControllerCapabilities(PXR_CONTROLLER_LEFT, &Cap);
+	if (nResult != 0 || Cap.type == 0)
+	{
+		Cap = {};
+		nResult = FPICOXRHMDModule::GetPluginWrapper().GetControllerCapabilities(PXR_CONTROLLER_RIGHT, &Cap);
+	}
+	if (nResult == 0)
+	{
+		ControllerType = Cap.type;
+	}
+#pragma endregion
 #endif
 #if PLATFORM_WINDOWS && WITH_EDITOR
     //Todo:For Now, we can not get Controller Type on PC
