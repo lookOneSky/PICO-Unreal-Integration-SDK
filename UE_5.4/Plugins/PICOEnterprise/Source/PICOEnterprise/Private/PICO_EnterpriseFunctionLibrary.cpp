@@ -1524,12 +1524,18 @@ int32 UPICOEnterpriseFunctionLibrary::PE_StartActivity(const FString& PackageNam
 
 		int32 FlagSize = Flags.Num();
 		jintArray jarray_Flags = Env->NewIntArray(FlagSize);
-		jint jint_Flags[FlagSize];
+#pragma region Das
+		TArray<jint> aFlags;
+		aFlags.SetNumUninitialized(FlagSize);
 		for (int32 Index = 0; Index < FlagSize; ++Index)
 		{
-			jint_Flags[Index] = Flags[Index];
+			aFlags[Index] = Flags[Index];
 		}
-		Env->SetIntArrayRegion(jarray_Flags, 0, FlagSize, jint_Flags);
+		if (FlagSize > 0)
+		{
+			Env->SetIntArrayRegion(jarray_Flags, 0, FlagSize, aFlags.GetData());
+		}
+#pragma endregion
 
 		Result = FJavaWrapper::CallIntMethod(Env, FJavaWrapper::GameActivityThis, Method, *jstring_PackageName, *jstring_ClassName, *jstring_Action, *jstring_Extra, jarray_Categories, jarray_Flags, Ext);
 
@@ -3602,7 +3608,9 @@ void UPICOEnterpriseFunctionLibrary::PE_UpdateRenderTargetFromRGB(const TArray<u
 	ENQUEUE_RENDER_COMMAND(UpdateTextureRegionsData)(
 		[=](FRHICommandListImmediate& RHICmdList)
 		{
-			FTexture2DRHIRef TextureRHI = RenderTarget->GetRenderTargetTexture();
+#pragma region Das
+			auto TextureRHI = RenderTarget->GetRenderTargetTexture();
+#pragma endregion
 			check(TextureRHI.IsValid());
 			RHIUpdateTexture2D(
 				TextureRHI,
@@ -3660,7 +3668,9 @@ void UPICOEnterpriseFunctionLibrary::PE_UpdateRenderTargetFromYUVNV21(const TArr
 	ENQUEUE_RENDER_COMMAND(UpdateTextureRegionsData)(
 		[=](FRHICommandListImmediate& RHICmdList)
 		{
-			FTexture2DRHIRef TextureRHI = RenderTarget->GetRenderTargetTexture();
+#pragma region Das
+			auto TextureRHI = RenderTarget->GetRenderTargetTexture();
+#pragma endregion
 			check(TextureRHI.IsValid());
 			RHIUpdateTexture2D(
 				TextureRHI,
