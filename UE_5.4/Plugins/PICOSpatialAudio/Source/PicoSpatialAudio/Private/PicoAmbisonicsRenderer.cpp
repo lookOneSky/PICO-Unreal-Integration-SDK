@@ -2,6 +2,12 @@
 
 #include "PicoAmbisonicsRenderer.h"
 
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8)
+#include "DSP/FloatArrayMath.h"
+#endif
+#pragma endregion
+
 namespace Pxr_Audio
 {
 	namespace Spatializer
@@ -288,7 +294,13 @@ namespace Pxr_Audio
 			}
 			else
 			{
+#pragma region jiangs
+#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 8)
+				Audio::ArrayMixIn(InputPacketUnreal.AudioBuffer, OutputPacketPico.AudioBuffer, 1.0f);
+#else
 				Audio::MixInBufferFast(InputPacketUnreal.AudioBuffer, OutputPacketPico.AudioBuffer, 1.0f);
+#endif
+#pragma endregion
 			}
 		}
 #pragma endregion FAmbisonicsTranscoder_Impl

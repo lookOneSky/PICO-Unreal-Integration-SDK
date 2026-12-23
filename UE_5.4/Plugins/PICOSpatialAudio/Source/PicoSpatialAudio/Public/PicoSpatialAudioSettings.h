@@ -18,9 +18,11 @@ class PICOSPATIALAUDIO_API UPicoSpatialAudioSettings : public UObject
 public:
 	UPicoSpatialAudioSettings();
 
+#pragma region jiangs
 	// Reference to submix where reverb plugin audio is routed.
-	UPROPERTY(GlobalConfig, EditAnywhere, Category = "Audio Routing", meta = (AllowedClasses = "SoundSubmix"))
+	UPROPERTY(GlobalConfig, EditAnywhere, Category = "Audio Routing", meta = (AllowedClasses = "/Script/Engine.SoundSubmix"))
 	FSoftObjectPath OutputSubmix;
+#pragma endregion
 
 	// Global Rendering Quality for Pico Spatial Audio
 	UPROPERTY(GlobalConfig, EditAnywhere, Category = "Rendering Quality")

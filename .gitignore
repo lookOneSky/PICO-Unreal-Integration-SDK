@@ -5,7 +5,11 @@
 /UE_5.4/Plugins/PICOEnterprise/Binaries/Win64/UnrealEditor-*.dll
 /UE_5.4/Plugins/PICOEnterprise/Binaries/Win64/UnrealEditor-*.pdb
 /UE_5.4/Plugins/PICOEnterprise/Binaries/Win64/UnrealEditor*.modules
+/UE_5.4/Plugins/PICOSpatialAudio/Binaries/Win64/UnrealEditor-*.dll
+/UE_5.4/Plugins/PICOSpatialAudio/Binaries/Win64/UnrealEditor-*.pdb
+/UE_5.4/Plugins/PICOSpatialAudio/Binaries/Win64/UnrealEditor*.modules
 
 # Unreal Build Tool intermediate files
 /UE_5.4/Plugins/PICOXR/Intermediate/
 /UE_5.4/Plugins/PICOEnterprise/Intermediate/
+/UE_5.4/Plugins/PICOSpatialAudio/Intermediate/

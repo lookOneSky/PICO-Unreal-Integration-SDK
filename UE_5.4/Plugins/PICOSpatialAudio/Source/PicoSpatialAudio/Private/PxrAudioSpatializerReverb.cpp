@@ -89,12 +89,14 @@ namespace Pxr_Audio
 				if (!bFoundPreset)
 				{
 					static const FString DefaultPresetName = TEXT("PicoSpatialAudioReverbDefault_0");
+#pragma region jiangs
 					UE_LOG(LogPicoSpatialAudio, Warning,
 					       TEXT(
-						       "Failed to find Pico UPxrAudioSpatializerReverbPluginPreset on default reverb submix. Creating stub '%s'."
+						       "Failed to find Pico UPxrAudioSpatializerReverbPluginPreset on default reverb submix '%s'. Creating stub '%s'."
 					       ),
 					       *Settings->OutputSubmix.GetAssetPathString(),
 					       *DefaultPresetName);
+#pragma endregion
 					ReverbSubmix->SubmixEffectChain.Add(ReverbPreset);
 				}
 			}
